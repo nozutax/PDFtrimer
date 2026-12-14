@@ -712,7 +712,8 @@
     btnExport.addEventListener("click", async () => {
       if (!pdfDoc) return;
       saveCurrentCrop();
-      setStatus("PDF を生成中…");
+      btnExport.disabled = true;
+      setStatus("PDF を生成中… (0/" + numPages + ")");
       try {
         const { PDFDocument } = PDFLib;
         const outDoc = await PDFDocument.create();
@@ -726,6 +727,9 @@
                 ? clampNorm(cropsByPage[i])
                 : { nx: 0, ny: 0, nw: 1, nh: 1 };
           }
+          // 画面を更新させて進捗を表示する（固まって見えないように）
+          setStatus("PDF を生成中… (" + i + "/" + numPages + ")");
+          await new Promise((r) => setTimeout(r, 0));
           const scale = EXPORT_SCALE;
           const viewport = page.getViewport({ scale });
           const w = Math.floor(viewport.width);
@@ -763,7 +767,12 @@
             width: embedded.width,
             height: embedded.height,
           });
+          // メモリ解放のためキャンバスを小さくする
+          c.width = c.height = outC.width = outC.height = 0;
         }
+
+        setStatus("PDF を保存中…（しばらくお待ちください）");
+        await new Promise((r) => setTimeout(r, 0));
 
         const outBytes = await outDoc.save();
         const blob = new Blob([outBytes], { type: "application/pdf" });
@@ -772,11 +781,14 @@
         a.href = URL.createObjectURL(blob);
         a.download = `${base}-trimmed.pdf`;
         a.click();
-        URL.revokeObjectURL(a.href);
+        // ダウンロード開始前にURLを無効化しないよう少し待つ
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         setStatus("ダウンロードを開始しました。");
       } catch (err) {
         console.error(err);
         setStatus("出力に失敗しました。ブラウザのコンソールを確認してください。", true);
+      } finally {
+        btnExport.disabled = false;
       }
     });
   </script>
