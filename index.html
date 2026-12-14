@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PDF 余白トリム</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      --paper: #f4f0e8;
+      --ink: #1a1814;
+      --muted: #5c574c;
+      --accent: #c45c3e;
+      --accent-soft: rgba(196, 92, 62, 0.15);
+      --line: rgba(26, 24, 20, 0.12);
+      --shadow: 0 24px 48px rgba(26, 24, 20, 0.12);
+      --radius: 12px;
+      --font-display: "DM Serif Display", "Times New Roman", serif;
+      --font-body: "Zen Kaku Gothic New", system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-body);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 800px at 10% -10%, rgba(196, 92, 62, 0.08), transparent 55%),
+        radial-gradient(900px 600px at 100% 20%, rgba(90, 120, 110, 0.06), transparent 50%),
+        var(--paper);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem 4rem;
+    }
+
+    header {
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      letter-spacing: 0.02em;
+      margin: 0 0 0.35rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      max-width: 42rem;
+    }
+
+    .panel {
+      background: #fffef9;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .toolbar label.file-btn {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1rem;
+      background: var(--ink);
+      color: #fffef9;
+      border-radius: 999px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .toolbar label.file-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(26, 24, 20, 0.2);
+    }
+
+    .toolbar input[type="file"] {
+      position: absolute;
+      width: 0;
+      height: 0;
+      opacity: 0;
+    }
+
+    .btn {
+      font-family: var(--font-body);
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: rgba(196, 92, 62, 0.35);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #a84d33;
+      border-color: #a84d33;
+    }
+
+    .page-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-left: auto;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .page-nav span {
+      min-width: 6.5rem;
+      text-align: center;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.75rem;
+    }
+
+    .viewer-shell {
+      position: relative;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: repeating-linear-gradient(
+        45deg,
+        #e8e4dc,
+        #e8e4dc 8px,
+        #e2ddd4 8px,
+        #e2ddd4 16px
+      );
+      min-height: 280px;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 1.5rem;
+    }
+
+    .viewer-inner {
+      position: relative;
+      display: inline-block;
+      box-shadow: 0 12px 40px rgba(26, 24, 20, 0.18);
+      line-height: 0;
+    }
+
+    #pdfCanvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      cursor: crosshair;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #cropOverlay {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .crop-rect {
+      position: absolute;
+      border: 2px solid var(--accent);
+      background: rgba(196, 92, 62, 0.08);
+      box-shadow: 0 0 0 9999px rgba(26, 24, 20, 0.38);
+      pointer-events: auto;
+      cursor: move;
+      display: none;
+      touch-action: none;
+    }
+
+    .crop-rect.active {
+      display: block;
+    }
+
+    .crop-handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      margin: -7px 0 0 -7px;
+      background: #fff;
+      border: 2px solid var(--accent);
+      border-radius: 2px;
+      box-shadow: 0 1px 3px rgba(26, 24, 20, 0.25);
+      pointer-events: auto;
+      z-index: 3;
+      touch-action: none;
+    }
+
+    .crop-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+    .crop-handle.n { left: 50%; top: 0; margin-left: -7px; cursor: ns-resize; }
+    .crop-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+    .crop-handle.e { left: 100%; top: 50%; margin-top: -7px; cursor: ew-resize; }
+    .crop-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+    .crop-handle.s { left: 50%; top: 100%; margin-left: -7px; margin-top: -7px; cursor: ns-resize; }
+    .crop-handle.sw { left: 0; top: 100%; margin-top: -7px; cursor: nesw-resize; }
+    .crop-handle.w { left: 0; top: 50%; margin-top: -7px; cursor: ew-resize; }
+
+    .status {
+      margin-top: 0.75rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 1.25rem;
+    }
+
+    .status.error {
+      color: #a33;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>PDF 余白トリム</h1>
+      <p>ページまわりの余白を除き、内容だけを残した PDF を書き出します。枠の内側が出力に残る領域です。角や辺をドラッグして余白の切り落とし量を調整できます。</p>
+    </header>
+
+    <div class="panel">
+      <div class="toolbar">
+        <label class="file-btn">
+          PDF を選択
+          <input id="fileInput" type="file" accept="application/pdf" />
+        </label>
+        <button type="button" class="btn" id="btnToggleTrim" disabled>余白トリムする</button>
+        <button type="button" class="btn btn-primary" id="btnExport" disabled>トリム PDF をダウンロード</button>
+        <div class="page-nav">
+          <button type="button" class="btn" id="btnPrev" disabled>前へ</button>
+          <span id="pageLabel">—</span>
+          <button type="button" class="btn" id="btnNext" disabled>次へ</button>
+        </div>
+      </div>
+      <p class="hint">枠の<strong>外側</strong>が余白としてトリムされます。角・辺をドラッグして切り込み量を変え、内側をドラッグで枠ごと移動、暗い余白上をドラッグすると矩形を描き直せます。PDF 全体をそのまま出すときは「トリムせず全体を出力」に切り替えてください。</p>
+    </div>
+
+    <div class="viewer-shell" id="viewerShell">
+      <div class="viewer-inner" id="viewerInner" style="display: none;">
+        <canvas id="pdfCanvas"></canvas>
+        <div id="cropOverlay">
+          <div class="crop-rect" id="cropRect">
+            <div class="crop-handle nw" data-edge="nw" title="角をドラッグ"></div>
+            <div class="crop-handle n" data-edge="n"></div>
+            <div class="crop-handle ne" data-edge="ne"></div>
+            <div class="crop-handle e" data-edge="e"></div>
+            <div class="crop-handle se" data-edge="se"></div>
+            <div class="crop-handle s" data-edge="s"></div>
+            <div class="crop-handle sw" data-edge="sw"></div>
+            <div class="crop-handle w" data-edge="w"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const fileInput = document.getElementById("fileInput");
+    const btnToggleTrim = document.getElementById("btnToggleTrim");
+    const btnExport = document.getElementById("btnExport");
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    const pageLabel = document.getElementById("pageLabel");
+    const viewerInner = document.getElementById("viewerInner");
+    const canvas = document.getElementById("pdfCanvas");
+    const cropRect = document.getElementById("cropRect");
+    const statusEl = document.getElementById("status");
+
+    const ctx = canvas.getContext("2d");
+
+    const RENDER_SCALE = 1.35;
+    const EXPORT_SCALE = 3;
+
+    let pdfDoc = null;
+    let pageNum = 1;
+    let numPages = 0;
+
+    /** 余白トリム UI・出力が有効か（オフのときは全ページそのまま出力） */
+    let marginTrimEnabled = false;
+
+    /** @type {Record<number, { nx: number, ny: number, nw: number, nh: number } | null>} */
+    let cropsByPage = {};
+
+    let dragStart = null;
+    let currentNorm = null;
+
+    /** @type {{ kind: 'create' } | { kind: 'move'; startX: number; startY: number; orig: Norm } | { kind: 'resize'; edge: string; startX: number; startY: number; origPx: RectPx; orig: Norm } | null} */
+    let interaction = null;
+
+    /** @typedef {{ nx: number, ny: number, nw: number, nh: number }} Norm */
+    /** @typedef {{ l: number, t: number, r: number, b: number }} RectPx */
+
+    const MIN_FRAC = 0.02;
+
+    function normToPx(norm, ow, oh) {
+      return {
+        l: norm.nx * ow,
+        t: norm.ny * oh,
+        r: (norm.nx + norm.nw) * ow,
+        b: (norm.ny + norm.nh) * oh,
+      };
+    }
+
+    function pxToNorm(px, ow, oh) {
+      return clampNorm({
+        nx: px.l / ow,
+        ny: px.t / oh,
+        nw: (px.r - px.l) / ow,
+        nh: (px.b - px.t) / oh,
+      });
+    }
+
+    function clampNorm(n) {
+      let nx = clamp(n.nx, 0, 1 - MIN_FRAC);
+      let ny = clamp(n.ny, 0, 1 - MIN_FRAC);
+      let nw = clamp(n.nw, MIN_FRAC, 1 - nx);
+      let nh = clamp(n.nh, MIN_FRAC, 1 - ny);
+      return { nx, ny, nw, nh };
+    }
+
+    function clamp(v, a, b) {
+      return Math.min(b, Math.max(a, v));
+    }
+
+    function isFullNorm(n) {
+      return (
+        n &&
+        Math.abs(n.nx) < 1e-4 &&
+        Math.abs(n.ny) < 1e-4 &&
+        Math.abs(n.nw - 1) < 1e-4 &&
+        Math.abs(n.nh - 1) < 1e-4
+      );
+    }
+
+    function effectiveNormForPage(p) {
+      if (!marginTrimEnabled) return null;
+      const s = cropsByPage[p];
+      if (s != null) return clampNorm(s);
+      return { nx: 0, ny: 0, nw: 1, nh: 1 };
+    }
+
+    function setStatus(msg, isError) {
+      statusEl.textContent = msg || "";
+      statusEl.classList.toggle("error", !!isError);
+    }
+
+    function normFromPixels(x0, y0, x1, y1) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const left = Math.max(0, Math.min(x0, x1));
+      const top = Math.max(0, Math.min(y0, y1));
+      const right = Math.min(w, Math.max(x0, x1));
+      const bottom = Math.min(h, Math.max(y0, y1));
+      const cw = right - left;
+      const ch = bottom - top;
+      if (cw < 4 || ch < 4) return null;
+      return clampNorm({
+        nx: left / w,
+        ny: top / h,
+        nw: cw / w,
+        nh: ch / h,
+      });
+    }
+
+    function applyNormToOverlay(norm) {
+      if (!marginTrimEnabled || !norm) {
+        cropRect.classList.remove("active");
+        return;
+      }
+      const overlay = document.getElementById("cropOverlay");
+      const ow = overlay.clientWidth;
+      const oh = overlay.clientHeight;
+      const n = clampNorm(norm);
+      cropRect.style.left = `${n.nx * ow}px`;
+      cropRect.style.top = `${n.ny * oh}px`;
+      cropRect.style.width = `${n.nw * ow}px`;
+      cropRect.style.height = `${n.nh * oh}px`;
+      cropRect.classList.add("active");
+    }
+
+    function syncOverlaySize() {
+      const overlay = document.getElementById("cropOverlay");
+      overlay.style.width = `${canvas.clientWidth}px`;
+      overlay.style.height = `${canvas.clientHeight}px`;
+      if (marginTrimEnabled && currentNorm) applyNormToOverlay(currentNorm);
+    }
+
+    function loadCurrentCropFromStore() {
+      currentNorm = marginTrimEnabled ? effectiveNormForPage(pageNum) : null;
+      if (currentNorm) currentNorm = clampNorm(currentNorm);
+      applyNormToOverlay(currentNorm);
+    }
+
+    function saveCurrentCrop() {
+      if (!marginTrimEnabled || !currentNorm) return;
+      cropsByPage[pageNum] = isFullNorm(currentNorm) ? null : clampNorm(currentNorm);
+    }
+
+    function updateToggleLabel() {
+      if (!pdfDoc) {
+        btnToggleTrim.textContent = "余白トリムする";
+        return;
+      }
+      btnToggleTrim.textContent = marginTrimEnabled
+        ? "トリムせず全体を出力"
+        : "余白トリムする";
+    }
+
+    async function renderPage(n) {
+      if (!pdfDoc) return;
+      const page = await pdfDoc.getPage(n);
+      const viewport = page.getViewport({ scale: RENDER_SCALE });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      viewerInner.style.display = "inline-block";
+      requestAnimationFrame(() => {
+        syncOverlaySize();
+        loadCurrentCropFromStore();
+      });
+    }
+
+    function updateNav() {
+      const has = !!pdfDoc;
+      btnPrev.disabled = !has || pageNum <= 1;
+      btnNext.disabled = !has || pageNum >= numPages;
+      btnToggleTrim.disabled = !has;
+      btnExport.disabled = !has;
+      pageLabel.textContent = has ? `${pageNum} / ${numPages}` : "—";
+    }
+
+    async function openPdf(bytes) {
+      pdfDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
+      numPages = pdfDoc.numPages;
+      pageNum = 1;
+      cropsByPage = {};
+      marginTrimEnabled = true;
+      currentNorm = null;
+      setStatus(`${numPages} ページを読み込みました。余白を切る枠を調整するか、「トリムせず全体を出力」に切り替えてください。`);
+      updateNav();
+      updateToggleLabel();
+      await renderPage(pageNum);
+    }
+
+    fileInput.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        setStatus("読み込み中…");
+        const buf = await f.arrayBuffer();
+        await openPdf(new Uint8Array(buf));
+      } catch (err) {
+        console.error(err);
+        setStatus("PDF を開けませんでした。", true);
+      }
+    });
+
+    btnPrev.addEventListener("click", async () => {
+      if (pageNum <= 1) return;
+      saveCurrentCrop();
+      pageNum--;
+      updateNav();
+      await renderPage(pageNum);
+    });
+
+    btnNext.addEventListener("click", async () => {
+      if (pageNum >= numPages) return;
+      saveCurrentCrop();
+      pageNum++;
+      updateNav();
+      await renderPage(pageNum);
+    });
+
+    btnToggleTrim.addEventListener("click", () => {
+      if (!pdfDoc) return;
+      marginTrimEnabled = !marginTrimEnabled;
+      updateToggleLabel();
+      loadCurrentCropFromStore();
+      if (marginTrimEnabled) saveCurrentCrop();
+    });
+
+    function canvasCoords(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      const x = ((clientX - r.left) / r.width) * canvas.width;
+      const y = ((clientY - r.top) / r.height) * canvas.height;
+      return { x, y };
+    }
+
+    function onPointerDownCanvas(e) {
+      if (!pdfDoc || !marginTrimEnabled) return;
+      if (e.button !== 0) return;
+      dragStart = canvasCoords(e.clientX, e.clientY);
+      interaction = { kind: "create" };
+    }
+
+    function onPointerMoveGlobal(e) {
+      if (interaction?.kind === "create" && dragStart) {
+        const p = canvasCoords(e.clientX, e.clientY);
+        const norm = normFromPixels(dragStart.x, dragStart.y, p.x, p.y);
+        if (norm) {
+          currentNorm = clampNorm(norm);
+          applyNormToOverlay(currentNorm);
+        }
+        return;
+      }
+      if (interaction?.kind === "move") {
+        const dx = e.clientX - interaction.startX;
+        const dy = e.clientY - interaction.startY;
+        const overlay = document.getElementById("cropOverlay");
+        const ow = overlay.clientWidth;
+        const oh = overlay.clientHeight;
+        const o = interaction.orig;
+        let nx = o.nx + dx / ow;
+        let ny = o.ny + dy / oh;
+        nx = clamp(nx, 0, 1 - o.nw);
+        ny = clamp(ny, 0, 1 - o.nh);
+        currentNorm = clampNorm({ nx, ny, nw: o.nw, nh: o.nh });
+        applyNormToOverlay(currentNorm);
+        return;
+      }
+      if (interaction?.kind === "resize") {
+        const dx = e.clientX - interaction.startX;
+        const dy = e.clientY - interaction.startY;
+        const overlay = document.getElementById("cropOverlay");
+        const ow = overlay.clientWidth;
+        const oh = overlay.clientHeight;
+        const minPx = MIN_FRAC * Math.min(ow, oh);
+        const op = interaction.origPx;
+        const ed = interaction.edge;
+        let l = op.l;
+        let t = op.t;
+        let r = op.r;
+        let b = op.b;
+        if (ed.includes("w")) l = clamp(op.l + dx, 0, op.r - minPx);
+        if (ed.includes("e")) r = clamp(op.r + dx, op.l + minPx, ow);
+        if (ed.includes("n")) t = clamp(op.t + dy, 0, op.b - minPx);
+        if (ed.includes("s")) b = clamp(op.b + dy, op.t + minPx, oh);
+        currentNorm = pxToNorm({ l, t, r, b }, ow, oh);
+        applyNormToOverlay(currentNorm);
+      }
+    }
+
+    function onPointerUpGlobal(e) {
+      if (interaction?.kind === "create" && dragStart) {
+        const p = canvasCoords(e.clientX, e.clientY);
+        const norm = normFromPixels(dragStart.x, dragStart.y, p.x, p.y);
+        dragStart = null;
+        interaction = null;
+        currentNorm = norm ? clampNorm(norm) : currentNorm;
+        if (currentNorm) saveCurrentCrop();
+        return;
+      }
+      if (interaction?.kind === "move" || interaction?.kind === "resize") {
+        interaction = null;
+        saveCurrentCrop();
+      }
+    }
+
+    canvas.addEventListener("mousedown", onPointerDownCanvas);
+    canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!marginTrimEnabled) return;
+        if (e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        onPointerDownCanvas({ button: 0, clientX: t.clientX, clientY: t.clientY });
+      },
+      { passive: false }
+    );
+
+    document.addEventListener("mousemove", onPointerMoveGlobal);
+    document.addEventListener("mouseup", onPointerUpGlobal);
+    document.addEventListener("touchmove", (e) => {
+      if (!interaction) return;
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      onPointerMoveGlobal({ clientX: t.clientX, clientY: t.clientY });
+    }, { passive: false });
+    document.addEventListener("touchend", (e) => {
+      if (!interaction) return;
+      const t = e.changedTouches[0];
+      onPointerUpGlobal({ clientX: t.clientX, clientY: t.clientY });
+    });
+
+    function startMove(clientX, clientY) {
+      if (!marginTrimEnabled || !currentNorm) return;
+      interaction = {
+        kind: "move",
+        startX: clientX,
+        startY: clientY,
+        orig: { ...currentNorm },
+      };
+    }
+
+    function startResize(edge, clientX, clientY) {
+      if (!marginTrimEnabled || !currentNorm || !edge) return;
+      const overlay = document.getElementById("cropOverlay");
+      const ow = overlay.clientWidth;
+      const oh = overlay.clientHeight;
+      const origPx = normToPx(clampNorm(currentNorm), ow, oh);
+      interaction = {
+        kind: "resize",
+        edge,
+        startX: clientX,
+        startY: clientY,
+        origPx: { ...origPx },
+        orig: { ...clampNorm(currentNorm) },
+      };
+    }
+
+    cropRect.addEventListener("mousedown", (e) => {
+      if (!marginTrimEnabled || !currentNorm) return;
+      if (e.button !== 0) return;
+      if (e.target.closest(".crop-handle")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      startMove(e.clientX, e.clientY);
+    });
+
+    cropRect.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!marginTrimEnabled || !currentNorm) return;
+        if (e.touches.length !== 1) return;
+        if (e.target.closest(".crop-handle")) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        startMove(t.clientX, t.clientY);
+      },
+      { passive: false }
+    );
+
+    cropRect.querySelectorAll(".crop-handle").forEach((h) => {
+      const edge = h.dataset.edge;
+      h.addEventListener("mousedown", (e) => {
+        if (!marginTrimEnabled || !currentNorm) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        startResize(edge, e.clientX, e.clientY);
+      });
+      h.addEventListener(
+        "touchstart",
+        (e) => {
+          if (!marginTrimEnabled || !currentNorm) return;
+          if (e.touches.length !== 1) return;
+          e.preventDefault();
+          const t = e.touches[0];
+          startResize(edge, t.clientX, t.clientY);
+        },
+        { passive: false }
+      );
+    });
+
+    window.addEventListener("resize", () => {
+      if (pdfDoc) syncOverlaySize();
+    });
+
+    btnExport.addEventListener("click", async () => {
+      if (!pdfDoc) return;
+      saveCurrentCrop();
+      setStatus("PDF を生成中…");
+      try {
+        const { PDFDocument } = PDFLib;
+        const outDoc = await PDFDocument.create();
+
+        for (let i = 1; i <= numPages; i++) {
+          const page = await pdfDoc.getPage(i);
+          let norm = null;
+          if (marginTrimEnabled) {
+            norm =
+              cropsByPage[i] != null
+                ? clampNorm(cropsByPage[i])
+                : { nx: 0, ny: 0, nw: 1, nh: 1 };
+          }
+          const scale = EXPORT_SCALE;
+          const viewport = page.getViewport({ scale });
+          const w = Math.floor(viewport.width);
+          const h = Math.floor(viewport.height);
+
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const cctx = c.getContext("2d");
+          await page.render({ canvasContext: cctx, viewport }).promise;
+
+          let sx = 0;
+          let sy = 0;
+          let sw = w;
+          let sh = h;
+          if (norm && !isFullNorm(norm)) {
+            sx = Math.round(norm.nx * w);
+            sy = Math.round(norm.ny * h);
+            sw = Math.max(1, Math.round(norm.nw * w));
+            sh = Math.max(1, Math.round(norm.nh * h));
+          }
+
+          const outC = document.createElement("canvas");
+          outC.width = sw;
+          outC.height = sh;
+          outC.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+
+          const pngUrl = outC.toDataURL("image/png");
+          const pngBytes = new Uint8Array(await (await fetch(pngUrl)).arrayBuffer());
+          const embedded = await outDoc.embedPng(pngBytes);
+          const pdfPage = outDoc.addPage([embedded.width, embedded.height]);
+          pdfPage.drawImage(embedded, {
+            x: 0,
+            y: 0,
+            width: embedded.width,
+            height: embedded.height,
+          });
+        }
+
+        const outBytes = await outDoc.save();
+        const blob = new Blob([outBytes], { type: "application/pdf" });
+        const a = document.createElement("a");
+        const base = fileInput.files?.[0]?.name?.replace(/\.pdf$/i, "") || "trimmed";
+        a.href = URL.createObjectURL(blob);
+        a.download = `${base}-trimmed.pdf`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        setStatus("ダウンロードを開始しました。");
+      } catch (err) {
+        console.error(err);
+        setStatus("出力に失敗しました。ブラウザのコンソールを確認してください。", true);
+      }
+    });
+  </script>
+</body>
+</html>
